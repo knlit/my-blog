@@ -26,7 +26,7 @@ content:
         type: string
         required: true
       - name: category
-        label: 所属分类
+        label: 所属专题
         type: select
         required: true
         default: "AI 与生产力"
@@ -35,7 +35,6 @@ content:
             - "AI 与生产力"
             - "阅读笔记"
             - "生活记录"
-            - "作品集"
       - name: date
         label: 发布日期（不填则自动使用创建日期）
         type: date

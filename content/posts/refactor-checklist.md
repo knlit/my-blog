@@ -1,7 +1,7 @@
 ---
 title: 测试编辑文章
 date: 2026-06-01
-category: 作品集
+category: AI 与生产力
 eyebrow: PORTFOLIO NOTE
 excerpt: 从pagescms免费构建文章，发布文章测试
 cover: assets/uploads/m1a2-sep-v3-1.jpg
