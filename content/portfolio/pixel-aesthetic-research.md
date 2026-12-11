@@ -1,6 +1,5 @@
 ---
 title: "像素视觉审美研究"
-slug: "pixel-aesthetic-research"
 date: 2026-07-16
 eyebrow: "PIXEL / VISUAL STUDY"
 summary: "收集像素图形、色彩和界面节奏，形成属于个人网站的视觉语言。"

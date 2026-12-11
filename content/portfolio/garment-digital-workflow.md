@@ -1,6 +1,5 @@
 ---
 title: "服装数字化流程实验"
-slug: "garment-digital-workflow"
 date: 2026-07-16
 eyebrow: "GARMENT / DIGITAL WORKFLOW"
 summary: "从服装结构、版型思考到三维呈现，整理一套适合继续迭代的数字化工作流。"

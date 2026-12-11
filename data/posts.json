@@ -1,16 +1,17 @@
 [
   {
-    "title": "一次把旧项目整理清楚的重构清单",
+    "title": "测试编辑文章",
     "category": "作品集",
     "date": "2026.06.01",
     "datetime": "2026-06-01",
-    "excerpt": "从目录结构、边界命名、测试补位到发布流程，记录一次让老项目重新变得可维护的过程。",
+    "excerpt": "从pagescms免费构建文章，发布文章测试",
     "tags": [
       "重构",
       "测试",
       "项目维护"
     ],
-    "url": "posts/refactor-checklist.html"
+    "url": "posts/refactor-checklist.html",
+    "cover": "assets/uploads/m1a2-sep-v3-1.jpg"
   },
   {
     "title": "读《纳瓦尔宝典》：复利不是口号",

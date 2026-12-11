@@ -1,6 +1,5 @@
 ---
 title: "Blender 角色建模练习"
-slug: "blender-character-study"
 date: 2026-07-16
 eyebrow: "BLENDER / MODELING STUDY"
 summary: "以造型、比例和材质为重点的建模练习，记录从草模到最终呈现的过程。"

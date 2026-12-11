@@ -310,11 +310,22 @@ function plainTextExcerpt(markdown, maxLen = 84) {
   return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen)}...` : cleaned;
 }
 
-function normalizeDate(rawDate) {
+function normalizeDate(rawDate, fallbackStem = "") {
   const str = String(rawDate || "").trim();
-  const match = /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/.exec(str);
+  let match = /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/.exec(str);
+  if (!match && fallbackStem) {
+    match = /(?:^|-)(\d{4})(\d{2})(\d{2})(?:-|$)/.exec(fallbackStem);
+  }
   if (!match) {
-    return { datetime: "2026-01-01", display: "2026.01.01", sortKey: "2026-01-01" };
+    const now = new Date();
+    const y = String(now.getFullYear());
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return {
+      datetime: `${y}-${m}-${d}`,
+      display: `${y}.${m}.${d}`,
+      sortKey: `${y}-${m}-${d}`,
+    };
   }
   const y = match[1];
   const m = match[2].padStart(2, "0");
@@ -658,7 +669,7 @@ function build() {
   const posts = rawPosts
     .filter((entry) => entry.data.draft !== true)
     .map((entry) => {
-      const dateInfo = normalizeDate(entry.data.date);
+      const dateInfo = normalizeDate(entry.data.date, entry.slug);
       const title = String(entry.data.title || entry.slug).trim();
       const excerpt = String(entry.data.excerpt || "").trim() || plainTextExcerpt(entry.body);
       return {
@@ -682,7 +693,7 @@ function build() {
   const portfolioItems = rawPortfolio
     .filter((entry) => entry.data.draft !== true)
     .map((entry) => {
-      const dateInfo = normalizeDate(entry.data.date);
+      const dateInfo = normalizeDate(entry.data.date, entry.slug);
       const title = String(entry.data.title || entry.slug).trim();
       const summary = String(entry.data.summary || "").trim() || plainTextExcerpt(entry.body);
       const orderNum = typeof entry.data.order === "number" ? entry.data.order : 999;

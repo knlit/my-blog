@@ -1,6 +1,5 @@
 ---
 title: "给个人知识库做一次减法"
-slug: "knowledge-base-pruning"
 date: 2026-04-30
 category: "AI 与生产力"
 eyebrow: "AI WORKFLOW"

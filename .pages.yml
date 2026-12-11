@@ -11,7 +11,7 @@ content:
     label: 博客文章
     type: collection
     path: content/posts
-    filename: "{fields.slug}.md"
+    filename: "post-{year}{month}{day}-{hour}{minute}{second}.md"
     view:
       primary: title
       fields: [title, category, date, draft]
@@ -25,19 +25,6 @@ content:
         label: 文章标题
         type: string
         required: true
-      - name: slug
-        label: 网址简称（英文/数字，如 my-first-post）
-        type: string
-        required: true
-        pattern:
-          regex: "^[a-z0-9-]+$"
-          message: "请使用小写英文字母、数字和连字符 -（例如 my-post）"
-      - name: date
-        label: 发布日期
-        type: date
-        required: true
-        options:
-          format: "yyyy-MM-dd"
       - name: category
         label: 所属分类
         type: select
@@ -49,22 +36,27 @@ content:
             - "阅读笔记"
             - "生活记录"
             - "作品集"
-      - name: eyebrow
-        label: 英文副标（可选）
-        type: string
-        default: "ARTICLE NOTE"
-      - name: excerpt
-        label: 文章摘要（不填则自动从正文截取）
-        type: text
+      - name: date
+        label: 发布日期（不填则自动使用创建日期）
+        type: date
+        options:
+          format: "yyyy-MM-dd"
       - name: cover
         label: 封面图（可选）
         type: image
         options:
           media: uploads
+      - name: excerpt
+        label: 文章摘要（不填则自动从正文截取）
+        type: text
       - name: tags
-        label: 标签
+        label: 标签（可选）
         type: string
         list: true
+      - name: eyebrow
+        label: 英文副标（可选）
+        type: string
+        default: "ARTICLE NOTE"
       - name: draft
         label: 存为草稿（开启后暂不公开发布）
         type: boolean
@@ -79,7 +71,7 @@ content:
     label: 作品集
     type: collection
     path: content/portfolio
-    filename: "{fields.slug}.md"
+    filename: "work-{year}{month}{day}-{hour}{minute}{second}.md"
     view:
       primary: title
       fields: [title, order, date, draft]
@@ -93,41 +85,32 @@ content:
         label: 作品名称
         type: string
         required: true
-      - name: slug
-        label: 网址简称（英文/数字，如 blender-work）
-        type: string
-        required: true
-        pattern:
-          regex: "^[a-z0-9-]+$"
-          message: "请使用小写英文字母、数字和连字符 -（例如 blender-work）"
-      - name: date
-        label: 完成日期
-        type: date
-        required: true
-        options:
-          format: "yyyy-MM-dd"
-      - name: eyebrow
-        label: 英文副标（可选）
-        type: string
-        default: "PORTFOLIO PROJECT"
-      - name: summary
-        label: 作品简介
-        type: text
-        required: true
       - name: cover
         label: 封面图（可选）
         type: image
         options:
           media: uploads
+      - name: summary
+        label: 作品简介（不填则自动从正文截取）
+        type: text
       - name: tags
         label: 筛选标签（如 建模、服装、审美、设计，可自由新增）
         type: string
         list: true
+      - name: date
+        label: 完成日期（不填则自动使用创建日期）
+        type: date
+        options:
+          format: "yyyy-MM-dd"
       - name: order
         label: 排序号（数字越小越靠前，可选）
         type: number
         options:
           min: 1
+      - name: eyebrow
+        label: 英文副标（可选）
+        type: string
+        default: "PORTFOLIO PROJECT"
       - name: draft
         label: 存为草稿（开启后暂不公开发布）
         type: boolean

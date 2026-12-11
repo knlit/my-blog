@@ -1,6 +1,5 @@
 ---
 title: 测试编辑文章
-slug: refactor-checklist
 date: 2026-06-01
 category: 作品集
 eyebrow: PORTFOLIO NOTE

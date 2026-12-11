@@ -1,6 +1,5 @@
 ---
 title: "个人博客交互设计"
-slug: "vibe-coding-blog"
 date: 2026-07-16
 eyebrow: "VIBE CODING / WEB DESIGN"
 summary: "用 Vibe coding 把个人表达、文章阅读和音乐体验组织成一个可访问的网站。"

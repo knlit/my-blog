@@ -1,6 +1,5 @@
 ---
 title: "读《纳瓦尔宝典》：复利不是口号"
-slug: "naval-compound-interest"
 date: 2026-05-12
 category: "阅读笔记"
 eyebrow: "READING NOTE"

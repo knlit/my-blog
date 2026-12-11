@@ -1,6 +1,5 @@
 ---
 title: "周末城市漫游：把路线留给直觉"
-slug: "city-walk"
 date: 2026-04-12
 category: "生活记录"
 eyebrow: "LIFE LOG"
