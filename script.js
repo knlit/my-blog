@@ -1,42 +1,5 @@
-const posts = [
-  {
-    title: "一次把旧项目整理清楚的重构清单",
-    category: "作品集",
-    date: "2026.06.01",
-    datetime: "2026-06-01",
-    excerpt: "从目录结构、边界命名、测试补位到发布流程，记录一次让老项目重新变得可维护的过程。",
-    tags: ["重构", "测试", "项目维护"],
-    url: "posts/refactor-checklist.html",
-    featured: true,
-  },
-  {
-    title: "读《纳瓦尔宝典》：复利不是口号",
-    category: "阅读笔记",
-    date: "2026.05.12",
-    datetime: "2026-05-12",
-    excerpt: "把长期主义拆成每天能执行的小动作。",
-    tags: ["阅读", "长期主义", "成长"],
-    url: "posts/naval-compound-interest.html",
-  },
-  {
-    title: "给个人知识库做一次减法",
-    category: "AI 与生产力",
-    date: "2026.04.30",
-    datetime: "2026-04-30",
-    excerpt: "比起收集更多工具，先让笔记、任务和复盘回到一个能坚持的节奏。",
-    tags: ["知识库", "AI", "工作流"],
-    url: "posts/knowledge-base-pruning.html",
-  },
-  {
-    title: "周末城市漫游：把路线留给直觉",
-    category: "生活记录",
-    date: "2026.04.12",
-    datetime: "2026-04-12",
-    excerpt: "一次没有计划的散步，以及那些被慢下来之后才看见的小细节。",
-    tags: ["生活", "城市", "记录"],
-    url: "posts/city-walk.html",
-  },
-];
+let posts = [];
+let postsPromise = null;
 
 const tracks = [
   { name: "8-bit 《稻香》", src: "assets/audio/daoxiang-8bit.mp3" },
@@ -49,13 +12,7 @@ const tracks = [
   { name: "8-bit 《突然的自我》", src: "assets/audio/turandezhiwo-8bit.mp3" },
 ];
 
-const themeToggle = document.querySelector(".theme-toggle");
-const playerStatus = document.querySelector("#playerStatus");
-const trackName = document.querySelector("#trackName");
-const volumeControl = document.querySelector("#volumeControl");
-const toggleButton = document.querySelector("[data-action='toggle']");
-const prevButton = document.querySelector("[data-action='prev']");
-const nextButton = document.querySelector("[data-action='next']");
+const SITE_ROOT = new URL(".", document.currentScript?.src || document.baseURI).href;
 const mobileBackgroundQuery = window.matchMedia("(max-width: 900px)");
 const themeVideos = {
   desktop: {
@@ -68,11 +25,46 @@ const themeVideos = {
   },
 };
 
+const themeToggle = document.querySelector(".theme-toggle");
+
+let playerStatus;
+let trackName;
+let volumeControl;
+let toggleButton;
+let playerBound = false;
 let trackIndex = 0;
 let isPlaying = false;
 let audioElement;
-let autoplayRequested = false;
 let themeVideoElement;
+let videoScheduleId = null;
+let videoScheduleUsesIdle = false;
+let navigationToken = 0;
+
+function assetUrl(relativePath) {
+  return new URL(relativePath, SITE_ROOT).href;
+}
+
+function getCurrentTheme() {
+  return document.body.classList.contains("light-theme") ? "light" : "dark";
+}
+
+function resolveElementUrls(root, base = SITE_ROOT) {
+  if (!root) return;
+
+  root.querySelectorAll("a[href]").forEach((link) => {
+    const rawHref = link.getAttribute("href");
+    if (rawHref && !rawHref.startsWith("#")) {
+      link.href = new URL(rawHref, base).href;
+    }
+  });
+
+  root.querySelectorAll("img[src]").forEach((img) => {
+    const rawSrc = img.getAttribute("src");
+    if (rawSrc) {
+      img.src = new URL(rawSrc, base).href;
+    }
+  });
+}
 
 function applyTheme(theme) {
   const isLight = theme === "light";
@@ -83,14 +75,14 @@ function applyTheme(theme) {
 
   const icon = themeToggle.querySelector("img");
   if (icon) {
-    icon.src = isLight ? "assets/icons/theme-moon.png" : "assets/icons/theme-star.png";
+    icon.src = assetUrl(isLight ? "assets/icons/theme-moon.png" : "assets/icons/theme-star.png");
   }
   themeToggle.setAttribute("aria-label", `切换到${isLight ? "夜间" : "日间"}主题`);
 }
 
 function getThemeVideoSrc(theme) {
   const size = mobileBackgroundQuery.matches ? "mobile" : "desktop";
-  return themeVideos[size][theme];
+  return assetUrl(themeVideos[size][theme]);
 }
 
 function ensureThemeVideo() {
@@ -109,46 +101,71 @@ function ensureThemeVideo() {
   return themeVideoElement;
 }
 
+function syncThemeVideoPlayback() {
+  if (!themeVideoElement) return;
+
+  if (document.hidden) {
+    themeVideoElement.pause();
+  } else {
+    themeVideoElement.play().catch(() => {});
+  }
+}
+
 function updateThemeVideo(theme) {
   const video = ensureThemeVideo();
-  const src = new URL(getThemeVideoSrc(theme), document.baseURI).href;
+  const src = getThemeVideoSrc(theme);
   if (video.src !== src) {
     video.src = src;
     video.load();
   }
-  video.play().catch(() => {});
+  syncThemeVideoPlayback();
 }
 
 function scheduleThemeVideo(theme) {
+  if (videoScheduleId !== null) {
+    if (videoScheduleUsesIdle && "cancelIdleCallback" in window) {
+      window.cancelIdleCallback(videoScheduleId);
+    } else {
+      window.clearTimeout(videoScheduleId);
+    }
+    videoScheduleId = null;
+  }
+
   const loadVideo = () => {
-    const currentTheme = document.body.classList.contains("light-theme") ? "light" : theme;
-    updateThemeVideo(currentTheme);
+    videoScheduleId = null;
+    updateThemeVideo(getCurrentTheme() || theme);
   };
 
   if ("requestIdleCallback" in window) {
-    window.requestIdleCallback(loadVideo, { timeout: 800 });
+    videoScheduleUsesIdle = true;
+    videoScheduleId = window.requestIdleCallback(loadVideo, { timeout: 800 });
   } else {
-    window.setTimeout(loadVideo, 120);
+    videoScheduleUsesIdle = false;
+    videoScheduleId = window.setTimeout(loadVideo, 120);
   }
 }
 
-function renderPosts(query = "") {
-  const articleGrid = document.querySelector("#articleGrid");
-  const articleCount = document.querySelector("#articleCount");
-  const resultCount = document.querySelector("#resultCount");
-  const emptyState = document.querySelector("#emptyState");
+function renderPosts(query = "", elements = {}) {
+  const articleGrid = elements.articleGrid || document.querySelector("#articleGrid");
+  const articleCount = elements.articleCount || document.querySelector("#articleCount");
+  const resultCount = elements.resultCount || document.querySelector("#resultCount");
+  const emptyState = elements.emptyState || document.querySelector("#emptyState");
   if (!articleGrid || !articleCount || !resultCount || !emptyState) return;
 
   const normalizedQuery = query.trim().toLowerCase();
-  const filteredPosts = posts.filter((post) => {
-    const searchable = [post.title, post.category, post.excerpt, ...post.tags].join(" ").toLowerCase();
-    return searchable.includes(normalizedQuery);
-  });
+  const filteredPosts = normalizedQuery
+    ? posts.filter((post) =>
+        [post.title, post.category, post.excerpt, ...post.tags]
+          .join(" ")
+          .toLowerCase()
+          .includes(normalizedQuery)
+      )
+    : posts;
 
   articleGrid.innerHTML = filteredPosts
     .map(
       (post) => `
-        <article class="post-card${post.featured ? " featured" : ""}">
+        <article class="post-card">
           <div class="post-meta">
             <span>${post.category}</span>
             <time datetime="${post.datetime}">${post.date}</time>
@@ -158,7 +175,7 @@ function renderPosts(query = "") {
           <div class="post-tags">
             ${post.tags.map((tag) => `<span>#${tag}</span>`).join("")}
           </div>
-          <a href="${post.url}" aria-label="阅读：${post.title}">继续阅读 ▸</a>
+          <a href="${assetUrl(post.url)}" aria-label="阅读：${post.title}">继续阅读 ▸</a>
         </article>
       `
     )
@@ -175,11 +192,11 @@ function renderLatestPostsMarquee() {
   const latestPostsMarquee = document.querySelector("#latestPostsMarquee");
   if (!latestPostsMarquee) return;
 
-  const latestPosts = posts.slice(0, 5);
-  const marqueeItems = latestPosts
+  const marqueeItems = posts
+    .slice(0, 5)
     .map(
       (post) => `
-        <a class="marquee-item" href="${post.url}" aria-label="阅读：${post.title}">
+        <a class="marquee-item" href="${assetUrl(post.url)}" aria-label="阅读：${post.title}">
           <span class="marquee-category">${post.category}</span>
           <span class="marquee-title">${post.title}</span>
           <time class="marquee-date" datetime="${post.datetime}">${post.date}</time>
@@ -195,7 +212,7 @@ function ensureAudio() {
   if (!volumeControl) return null;
   if (audioElement) return audioElement;
 
-  audioElement = new Audio(tracks[trackIndex].src);
+  audioElement = new Audio(assetUrl(tracks[trackIndex].src));
   audioElement.preload = "none";
   audioElement.volume = Number(volumeControl.value) / 100;
   audioElement.addEventListener("ended", () => changeTrack(1, true));
@@ -206,21 +223,15 @@ function loadTrack() {
   const audio = ensureAudio();
   if (!audio) return;
 
-  audio.src = tracks[trackIndex].src;
+  audio.src = assetUrl(tracks[trackIndex].src);
   audio.load();
   if (trackName) trackName.textContent = tracks[trackIndex].name;
-}
-
-function getNextTrackIndex(direction) {
-  return (trackIndex + direction + tracks.length) % tracks.length;
 }
 
 function startPlayer() {
   if (!toggleButton || !playerStatus) return;
   const audio = ensureAudio();
-  if (!audio) return;
-
-  if (isPlaying) return;
+  if (!audio || isPlaying) return;
 
   isPlaying = true;
   toggleButton.textContent = "▮▮";
@@ -234,7 +245,7 @@ function startPlayer() {
     .catch(() => {
       isPlaying = false;
       toggleButton.textContent = "▶";
-      playerStatus.textContent = autoplayRequested ? "CLICK PLAY" : "READY";
+      playerStatus.textContent = "READY";
     });
 }
 
@@ -251,11 +262,49 @@ function changeTrack(direction, shouldAutoplay = false) {
   if (audioElement) audioElement.pause();
   isPlaying = false;
   if (toggleButton) toggleButton.textContent = "▶";
-  trackIndex = getNextTrackIndex(direction);
+  trackIndex = (trackIndex + direction + tracks.length) % tracks.length;
   playerStatus.textContent = "READY";
   loadTrack();
 
   if (wasPlaying) startPlayer();
+}
+
+function bindPlayerControls() {
+  if (playerBound) return;
+  const player = document.querySelector(".music-player");
+  if (!player) return;
+
+  playerStatus = player.querySelector("#playerStatus");
+  trackName = player.querySelector("#trackName");
+  volumeControl = player.querySelector("#volumeControl");
+  toggleButton = player.querySelector("[data-action='toggle']");
+  const prevButton = player.querySelector("[data-action='prev']");
+  const nextButton = player.querySelector("[data-action='next']");
+
+  if (trackName) trackName.textContent = tracks[trackIndex].name;
+
+  if (toggleButton) {
+    toggleButton.addEventListener("click", () => {
+      if (isPlaying) {
+        stopPlayer();
+      } else {
+        startPlayer();
+      }
+    });
+  }
+
+  if (prevButton) prevButton.addEventListener("click", () => changeTrack(-1));
+  if (nextButton) nextButton.addEventListener("click", () => changeTrack(1));
+
+  if (volumeControl) {
+    volumeControl.addEventListener("input", () => {
+      if (audioElement) {
+        audioElement.volume = Number(volumeControl.value) / 100;
+      }
+    });
+  }
+
+  playerBound = true;
 }
 
 function hydratePortfolioFilters() {
@@ -282,77 +331,53 @@ function hydratePortfolioFilters() {
   });
 }
 
+function loadPostsData() {
+  if (postsPromise) return postsPromise;
+
+  postsPromise = fetch(assetUrl("data/posts.json"), { cache: "no-cache" })
+    .then((res) => (res.ok ? res.json() : []))
+    .then((data) => {
+      posts = Array.isArray(data) ? data : [];
+      return posts;
+    })
+    .catch(() => {
+      postsPromise = null;
+      return posts;
+    });
+
+  return postsPromise;
+}
+
 function hydratePage() {
+  const searchForm = document.querySelector(".search-box");
   const searchInput = document.querySelector("#postSearch");
-  const topicLinks = document.querySelectorAll("[data-topic]");
-  const subscribeForm = document.querySelector(".subscribe-form");
+  const postElements = {
+    articleGrid: document.querySelector("#articleGrid"),
+    articleCount: document.querySelector("#articleCount"),
+    resultCount: document.querySelector("#resultCount"),
+    emptyState: document.querySelector("#emptyState"),
+  };
+
+  if (searchForm) {
+    searchForm.addEventListener("submit", (event) => event.preventDefault());
+  }
 
   if (searchInput) {
     searchInput.addEventListener("input", (event) => {
-      renderPosts(event.target.value);
+      renderPosts(event.target.value, postElements);
     });
   }
 
-  topicLinks.forEach((link) => {
-    link.addEventListener("click", () => {
-      if (!searchInput) return;
-      searchInput.value = link.dataset.topic;
-      renderPosts(link.dataset.topic);
-    });
-  });
-
-  if (subscribeForm) {
-    subscribeForm.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const email = new FormData(subscribeForm).get("email");
-      const button = subscribeForm.querySelector("button");
-
-      if (!email) {
-        button.textContent = "请输入邮箱";
-        return;
-      }
-
-      button.textContent = "已发送";
-      subscribeForm.reset();
-
-      window.setTimeout(() => {
-        button.textContent = "发送";
-      }, 1800);
-    });
-  }
-
-  renderLatestPostsMarquee();
-  renderPosts();
   hydratePortfolioFilters();
-}
 
-if (themeToggle) {
-  themeToggle.addEventListener("click", () => {
-    const nextTheme = document.body.classList.contains("light-theme") ? "dark" : "light";
-    localStorage.setItem("blog-theme", nextTheme);
-    applyTheme(nextTheme);
-  });
-}
+  if (postElements.articleGrid || document.querySelector("#latestPostsMarquee")) {
+    return loadPostsData().then(() => {
+      renderLatestPostsMarquee();
+      renderPosts(searchInput ? searchInput.value : "", postElements);
+    });
+  }
 
-if (toggleButton) {
-  toggleButton.addEventListener("click", () => {
-    if (isPlaying) {
-      stopPlayer();
-    } else {
-      startPlayer();
-    }
-  });
-}
-
-if (prevButton) prevButton.addEventListener("click", () => changeTrack(-1));
-if (nextButton) nextButton.addEventListener("click", () => changeTrack(1));
-
-if (volumeControl) {
-  volumeControl.addEventListener("input", () => {
-    if (audioElement) {
-      audioElement.volume = Number(volumeControl.value) / 100;
-    }
-  });
+  return Promise.resolve();
 }
 
 function isSameSitePage(url) {
@@ -384,45 +409,85 @@ function scrollToArticleListEnd() {
 function scrollToTargetHash(hash) {
   if (hash === "#articles") {
     requestAnimationFrame(scrollToArticleListEnd);
-    window.setTimeout(scrollToArticleListEnd, 120);
-    window.setTimeout(scrollToArticleListEnd, 450);
     return;
   }
 
   document.querySelector(hash)?.scrollIntoView();
 }
 
-function syncPageShell(doc) {
-  const themeClass = document.body.classList.contains("light-theme") ? "light-theme" : "";
-  document.body.className = doc.body.className;
-  if (themeClass) document.body.classList.add(themeClass);
+function syncNavState(doc, routeBase) {
+  const activeDocLink = doc.querySelector(".site-nav a[aria-current='page']");
+  const activeTargetPath = activeDocLink
+    ? normalizeInternalUrl(new URL(activeDocLink.getAttribute("href"), routeBase)).pathname
+    : null;
 
-  const player = document.querySelector(".music-player");
-  if (player) {
-    player.hidden = !doc.querySelector(".music-player");
-  }
-}
-
-function resolveLinks(root, routeBase) {
-  if (!root) return;
-
-  root.querySelectorAll("a[href]").forEach((link) => {
-    link.href = new URL(link.getAttribute("href"), routeBase).href;
+  document.querySelectorAll(".site-nav a").forEach((link) => {
+    const linkPath = normalizeInternalUrl(new URL(link.href)).pathname;
+    if (activeTargetPath && linkPath === activeTargetPath) {
+      link.setAttribute("aria-current", "page");
+    } else {
+      link.removeAttribute("aria-current");
+    }
   });
 }
 
+function syncPageShell(doc, routeBase) {
+  const isLight = document.body.classList.contains("light-theme");
+  document.body.className = doc.body.className;
+  if (isLight) document.body.classList.add("light-theme");
+
+  const nextSocialDock = doc.querySelector(".social-dock");
+  let currentSocialDock = document.querySelector(".social-dock");
+  if (nextSocialDock && !currentSocialDock) {
+    currentSocialDock = document.importNode(nextSocialDock, true);
+    resolveElementUrls(currentSocialDock, routeBase);
+    const noise = document.querySelector(".pixel-noise");
+    if (noise) {
+      noise.after(currentSocialDock);
+    } else {
+      document.body.prepend(currentSocialDock);
+    }
+  }
+  if (currentSocialDock) {
+    currentSocialDock.hidden = !nextSocialDock;
+  }
+
+  const nextPlayer = doc.querySelector(".music-player");
+  let currentPlayer = document.querySelector(".music-player");
+  if (nextPlayer && !currentPlayer) {
+    currentPlayer = document.importNode(nextPlayer, true);
+    resolveElementUrls(currentPlayer, routeBase);
+    const header = document.querySelector(".site-header");
+    if (header) {
+      header.after(currentPlayer);
+    } else {
+      document.body.prepend(currentPlayer);
+    }
+    bindPlayerControls();
+  }
+  if (currentPlayer) {
+    currentPlayer.hidden = !nextPlayer;
+  }
+
+  syncNavState(doc, routeBase);
+}
+
 async function visitPage(url, shouldPushState = true) {
+  const currentToken = ++navigationToken;
   const targetUrl = normalizeInternalUrl(url);
   const response = await fetch(targetUrl.href);
   if (!response.ok) throw new Error("Page request failed");
 
   const html = await response.text();
+  if (currentToken !== navigationToken) return;
+
   const doc = new DOMParser().parseFromString(html, "text/html");
   const nextMain = doc.querySelector("main");
   const nextFooter = doc.querySelector(".site-footer");
-  const routeBase = doc.querySelector("base")
-    ? new URL(doc.querySelector("base").getAttribute("href"), targetUrl.href)
-    : targetUrl;
+  const baseEl = doc.querySelector("base");
+  const routeBase = baseEl
+    ? new URL(baseEl.getAttribute("href"), targetUrl.href).href
+    : targetUrl.href;
   const currentMain = document.querySelector("main");
   const currentFooter = document.querySelector(".site-footer");
 
@@ -432,13 +497,12 @@ async function visitPage(url, shouldPushState = true) {
   }
 
   document.title = doc.title;
-  syncPageShell(doc);
-  resolveLinks(nextMain, routeBase);
+  syncPageShell(doc, routeBase);
+  resolveElementUrls(nextMain, routeBase);
   currentMain.replaceWith(nextMain);
   if (nextFooter && currentFooter) currentFooter.replaceWith(nextFooter);
-  resolveLinks(document.querySelector(".site-header"), routeBase);
 
-  hydratePage();
+  await hydratePage();
 
   if (shouldPushState) {
     history.pushState({ path: targetUrl.href }, "", targetUrl.href);
@@ -451,13 +515,28 @@ async function visitPage(url, shouldPushState = true) {
   }
 }
 
+if (themeToggle) {
+  themeToggle.addEventListener("click", () => {
+    const nextTheme = getCurrentTheme() === "light" ? "dark" : "light";
+    localStorage.setItem("blog-theme", nextTheme);
+    applyTheme(nextTheme);
+  });
+}
+
 document.addEventListener("click", (event) => {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    return;
+  }
+
   const link = event.target.closest("a");
   if (!link || link.target || link.hasAttribute("download")) return;
 
   const url = new URL(link.href);
   if (!isSameSitePage(url)) return;
-  if (normalizeInternalUrl(url).pathname === normalizeInternalUrl(new URL(window.location.href)).pathname && url.hash) {
+  if (
+    normalizeInternalUrl(url).pathname === normalizeInternalUrl(new URL(window.location.href)).pathname &&
+    url.hash
+  ) {
     if (url.hash !== "#articles") return;
     event.preventDefault();
     history.pushState({ path: url.href }, "", url.href);
@@ -478,13 +557,18 @@ window.addEventListener("popstate", () => {
 });
 
 mobileBackgroundQuery.addEventListener("change", () => {
-  const theme = document.body.classList.contains("light-theme") ? "light" : "dark";
-  updateThemeVideo(theme);
+  updateThemeVideo(getCurrentTheme());
 });
 
+document.addEventListener("visibilitychange", syncThemeVideoPlayback);
+
+resolveElementUrls(document.querySelector(".site-header"));
+resolveElementUrls(document.querySelector(".social-dock"));
+resolveElementUrls(document.querySelector(".music-player"));
+bindPlayerControls();
 applyTheme(localStorage.getItem("blog-theme") || "dark");
-if (trackName) trackName.textContent = tracks[trackIndex].name;
-hydratePage();
-if (window.location.hash === "#articles") {
-  scrollToTargetHash(window.location.hash);
-}
+hydratePage().then(() => {
+  if (window.location.hash === "#articles") {
+    scrollToTargetHash(window.location.hash);
+  }
+});
