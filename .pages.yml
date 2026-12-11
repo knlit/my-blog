@@ -126,13 +126,36 @@ content:
         options:
           media: uploads
 
-  - name: playlist
+  - name: playlists
     label: 背景音乐歌单
-    type: file
-    path: data/tracks.json
+    type: collection
+    path: content/playlists
+    format: json
+    filename: "playlist-{year}{month}{day}-{hour}{minute}{second}.json"
+    view:
+      primary: title
+      fields: [title, enabled, order]
+      sort: [order, title]
+      search: [title]
+      default:
+        sort: order
+        order: asc
     fields:
+      - name: title
+        label: 歌单名称
+        type: string
+        required: true
+      - name: enabled
+        label: 开启此歌单（关闭后歌曲保留但不在博客播放）
+        type: boolean
+        default: true
+      - name: order
+        label: 歌单排序号（数字越小越先播放，可选）
+        type: number
+        options:
+          min: 1
       - name: tracks
-        label: 歌曲列表（支持新增、修改、删除与拖拽排序）
+        label: 歌单歌曲列表（可新增、修改、删除或拖拽排序）
         type: object
         list: true
         fields:

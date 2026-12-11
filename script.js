@@ -210,10 +210,13 @@ function syncTrackDisplay() {
   if (!trackName) return;
   if (!tracks.length) {
     trackName.textContent = "暂无歌曲";
+    trackName.removeAttribute("title");
     if (playerStatus && !isPlaying) playerStatus.textContent = "EMPTY";
     return;
   }
-  trackName.textContent = tracks[trackIndex].name;
+  const current = tracks[trackIndex];
+  trackName.textContent = current.name;
+  trackName.title = current.playlist ? `${current.playlist} · ${current.name}` : current.name;
   if (playerStatus && playerStatus.textContent === "EMPTY") {
     playerStatus.textContent = "READY";
   }
@@ -232,7 +235,8 @@ function loadTracksData() {
           if (!src) return null;
           const fallbackName = src.split("/").pop().replace(/\.[^.]+$/, "");
           const name = String(item?.name || "").trim() || fallbackName;
-          return { name, src };
+          const playlist = String(item?.playlist || "").trim();
+          return { name, src, playlist };
         })
         .filter(Boolean);
 

@@ -12,6 +12,7 @@ import { basename, extname, join, resolve } from "node:path";
 const ROOT = resolve(process.cwd());
 const CONTENT_POSTS_DIR = join(ROOT, "content", "posts");
 const CONTENT_PORTFOLIO_DIR = join(ROOT, "content", "portfolio");
+const CONTENT_PLAYLISTS_DIR = join(ROOT, "content", "playlists");
 const POSTS_OUT_DIR = join(ROOT, "posts");
 const PORTFOLIO_OUT_DIR = join(ROOT, "portfolio");
 const TOPICS_OUT_DIR = join(ROOT, "topics");
@@ -647,29 +648,64 @@ ${cardsHtml}
 `;
 }
 
-function readTracks() {
-  const tracksPath = join(DATA_OUT_DIR, "tracks.json");
-  if (!existsSync(tracksPath)) return [];
-  try {
-    const parsed = JSON.parse(readFileSync(tracksPath, "utf-8"));
-    const rawList = Array.isArray(parsed)
-      ? parsed
-      : Array.isArray(parsed?.tracks)
-        ? parsed.tracks
-        : [];
-    return rawList
-      .map((item) => {
-        const src = normalizeAssetPath(item?.src || "");
-        if (!src) return null;
-        const fallbackName = basename(src, extname(src));
-        const name = String(item?.name || "").trim() || fallbackName;
-        return { name, src };
-      })
-      .filter(Boolean);
-  } catch (error) {
-    console.warn(`[build] Failed to parse data/tracks.json: ${error.message}`);
-    return [];
+function collectJsonFiles(dir, prefix = "") {
+  if (!existsSync(dir)) return [];
+  const results = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectJsonFiles(full, rel));
+    } else if (entry.isFile() && extname(entry.name).toLowerCase() === ".json") {
+      results.push({ rel, full });
+    }
   }
+  return results.sort((a, b) => a.rel.localeCompare(b.rel));
+}
+
+function readPlaylists(dir) {
+  const files = collectJsonFiles(dir);
+  const allPlaylists = [];
+
+  for (const { rel, full } of files) {
+    try {
+      const parsed = JSON.parse(readFileSync(full, "utf-8").replace(/^\uFEFF/, ""));
+      const title = String(parsed?.title || basename(rel, ".json")).trim();
+      const enabled = parsed?.enabled !== false;
+      const rawOrder = parsed?.order;
+      const parsedOrder =
+        rawOrder !== undefined && rawOrder !== null && rawOrder !== "" && Number.isFinite(Number(rawOrder))
+          ? Number(rawOrder)
+          : 999;
+      const rawTracks = Array.isArray(parsed?.tracks) ? parsed.tracks : [];
+      const tracks = rawTracks
+        .map((item) => {
+          const src = normalizeAssetPath(item?.src || "");
+          if (!src) return null;
+          const fallbackName = basename(src, extname(src));
+          const name = String(item?.name || "").trim() || fallbackName;
+          return { name, src, playlist: title };
+        })
+        .filter(Boolean);
+
+      allPlaylists.push({ rel, title, enabled, order: parsedOrder, tracks });
+    } catch (error) {
+      console.warn(`[build] Failed to parse playlist ${rel}: ${error.message}`);
+    }
+  }
+
+  allPlaylists.sort((a, b) => a.order - b.order || a.rel.localeCompare(b.rel));
+  const activePlaylists = allPlaylists.filter((item) => item.enabled);
+  const tracks = activePlaylists.flatMap((item) => item.tracks);
+
+  return {
+    totalCount: allPlaylists.length,
+    activePlaylists: activePlaylists.map(({ title, tracks: list }) => ({
+      title,
+      count: list.length,
+    })),
+    tracks,
+  };
 }
 
 function updateStaticShellFile(filePath, versions, extraTransform) {
@@ -786,10 +822,24 @@ function build() {
     );
   }
 
-  // 5. 同步静态外壳页面的资源版本、首页文章计数与首首歌名
-  const tracks = readTracks();
+  // 5. 汇总已开启的背景音乐歌单并生成 data/tracks.json
+  const playlistData = readPlaylists(CONTENT_PLAYLISTS_DIR);
+  writeFileSync(
+    join(DATA_OUT_DIR, "tracks.json"),
+    `${JSON.stringify(
+      {
+        playlists: playlistData.activePlaylists,
+        tracks: playlistData.tracks,
+      },
+      null,
+      2
+    )}\n`,
+    "utf-8"
+  );
+
+  // 6. 同步静态外壳页面的资源版本、首页文章计数与首首歌名
   const countText = String(posts.length).padStart(2, "0");
-  const firstTrackName = escapeHtml(tracks[0]?.name || "暂无歌曲");
+  const firstTrackName = escapeHtml(playlistData.tracks[0]?.name || "暂无歌曲");
   updateStaticShellFile(join(ROOT, "index.html"), versions, (html) =>
     html
       .replace(/(<dd id="articleCount">)[^<]*(<\/dd>)/, `$1${countText}$2`)
@@ -799,7 +849,7 @@ function build() {
   updateStaticShellFile(join(ROOT, "contact.html"), versions);
 
   console.log(
-    `[build] Built ${posts.length} posts, ${portfolioItems.length} portfolio projects, ${TOPICS.length} topic pages, ${tracks.length} tracks (css:${versions.css}, js:${versions.js}).`
+    `[build] Built ${posts.length} posts, ${portfolioItems.length} portfolio projects, ${TOPICS.length} topic pages, ${playlistData.activePlaylists.length}/${playlistData.totalCount} active playlists (${playlistData.tracks.length} tracks) (css:${versions.css}, js:${versions.js}).`
   );
 }
 
