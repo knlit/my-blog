@@ -647,6 +647,31 @@ ${cardsHtml}
 `;
 }
 
+function readTracks() {
+  const tracksPath = join(DATA_OUT_DIR, "tracks.json");
+  if (!existsSync(tracksPath)) return [];
+  try {
+    const parsed = JSON.parse(readFileSync(tracksPath, "utf-8"));
+    const rawList = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.tracks)
+        ? parsed.tracks
+        : [];
+    return rawList
+      .map((item) => {
+        const src = normalizeAssetPath(item?.src || "");
+        if (!src) return null;
+        const fallbackName = basename(src, extname(src));
+        const name = String(item?.name || "").trim() || fallbackName;
+        return { name, src };
+      })
+      .filter(Boolean);
+  } catch (error) {
+    console.warn(`[build] Failed to parse data/tracks.json: ${error.message}`);
+    return [];
+  }
+}
+
 function updateStaticShellFile(filePath, versions, extraTransform) {
   if (!existsSync(filePath)) return;
   let content = readFileSync(filePath, "utf-8");
@@ -761,16 +786,20 @@ function build() {
     );
   }
 
-  // 5. 同步静态外壳页面的资源版本与首页文章计数
+  // 5. 同步静态外壳页面的资源版本、首页文章计数与首首歌名
+  const tracks = readTracks();
   const countText = String(posts.length).padStart(2, "0");
+  const firstTrackName = escapeHtml(tracks[0]?.name || "暂无歌曲");
   updateStaticShellFile(join(ROOT, "index.html"), versions, (html) =>
-    html.replace(/(<dd id="articleCount">)[^<]*(<\/dd>)/, `$1${countText}$2`)
+    html
+      .replace(/(<dd id="articleCount">)[^<]*(<\/dd>)/, `$1${countText}$2`)
+      .replace(/(<strong id="trackName">)[^<]*(<\/strong>)/, `$1${firstTrackName}$2`)
   );
   updateStaticShellFile(join(ROOT, "topics.html"), versions);
   updateStaticShellFile(join(ROOT, "contact.html"), versions);
 
   console.log(
-    `[build] Built ${posts.length} posts, ${portfolioItems.length} portfolio projects, ${TOPICS.length} topic pages (css:${versions.css}, js:${versions.js}).`
+    `[build] Built ${posts.length} posts, ${portfolioItems.length} portfolio projects, ${TOPICS.length} topic pages, ${tracks.length} tracks (css:${versions.css}, js:${versions.js}).`
   );
 }
 

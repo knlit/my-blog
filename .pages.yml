@@ -5,6 +5,12 @@ media:
     output: assets/uploads
     categories: [image]
     rename: safe
+  - name: audio
+    label: 音频素材库
+    input: assets/audio
+    output: assets/audio
+    categories: [audio]
+    rename: safe
 
 content:
   - name: posts
@@ -119,3 +125,25 @@ content:
         type: rich-text
         options:
           media: uploads
+
+  - name: playlist
+    label: 背景音乐歌单
+    type: file
+    path: data/tracks.json
+    fields:
+      - name: tracks
+        label: 歌曲列表（支持新增、修改、删除与拖拽排序）
+        type: object
+        list: true
+        fields:
+          - name: name
+            label: 歌曲名称
+            type: string
+            required: true
+          - name: src
+            label: 音频文件（MP3 / WAV / OGG）
+            type: file
+            required: true
+            options:
+              media: audio
+              categories: [audio]

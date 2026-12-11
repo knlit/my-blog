@@ -1,16 +1,7 @@
 let posts = [];
 let postsPromise = null;
-
-const tracks = [
-  { name: "8-bit 《稻香》", src: "assets/audio/daoxiang-8bit.mp3" },
-  { name: "8-bit 《七里香》", src: "assets/audio/qilixiang-8bit.mp3" },
-  { name: "8-bit 《晴天》", src: "assets/audio/qingtian-8bit.mp3" },
-  { name: "8-bit 《Super Star》", src: "assets/audio/super-star-8bit.mp3" },
-  { name: "8-bit 《宝可梦-未白镇》", src: "assets/audio/pokemon-weibai-town-8bit.mp3" },
-  { name: "8-bit 《海阔天空》", src: "assets/audio/haikuotiankong-8bit.mp3" },
-  { name: "8-bit 《开心超人》", src: "assets/audio/kaixinchaoren-8bit.mp3" },
-  { name: "8-bit 《突然的自我》", src: "assets/audio/turandezhiwo-8bit.mp3" },
-];
+let tracks = [];
+let tracksPromise = null;
 
 const SITE_ROOT = new URL(".", document.currentScript?.src || document.baseURI).href;
 const mobileBackgroundQuery = window.matchMedia("(max-width: 900px)");
@@ -40,8 +31,15 @@ let videoScheduleId = null;
 let videoScheduleUsesIdle = false;
 let navigationToken = 0;
 
+function normalizeAssetPath(raw = "") {
+  const value = String(raw || "").trim();
+  if (!value) return "";
+  if (/^(https?:|mailto:|tel:|data:|#)/i.test(value)) return value;
+  return value.replace(/^(\.\.\/|\.\/|\/)+/, "");
+}
+
 function assetUrl(relativePath) {
-  return new URL(relativePath, SITE_ROOT).href;
+  return new URL(normalizeAssetPath(relativePath), SITE_ROOT).href;
 }
 
 function getCurrentTheme() {
@@ -208,8 +206,50 @@ function renderLatestPostsMarquee() {
   latestPostsMarquee.innerHTML = marqueeItems + marqueeItems;
 }
 
+function syncTrackDisplay() {
+  if (!trackName) return;
+  if (!tracks.length) {
+    trackName.textContent = "暂无歌曲";
+    if (playerStatus && !isPlaying) playerStatus.textContent = "EMPTY";
+    return;
+  }
+  trackName.textContent = tracks[trackIndex].name;
+  if (playerStatus && playerStatus.textContent === "EMPTY") {
+    playerStatus.textContent = "READY";
+  }
+}
+
+function loadTracksData() {
+  if (tracksPromise) return tracksPromise;
+
+  tracksPromise = fetch(assetUrl("data/tracks.json"), { cache: "no-cache" })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      const rawList = Array.isArray(data) ? data : Array.isArray(data?.tracks) ? data.tracks : [];
+      tracks = rawList
+        .map((item) => {
+          const src = normalizeAssetPath(item?.src);
+          if (!src) return null;
+          const fallbackName = src.split("/").pop().replace(/\.[^.]+$/, "");
+          const name = String(item?.name || "").trim() || fallbackName;
+          return { name, src };
+        })
+        .filter(Boolean);
+
+      if (trackIndex >= tracks.length) trackIndex = 0;
+      syncTrackDisplay();
+      return tracks;
+    })
+    .catch(() => {
+      tracksPromise = null;
+      return tracks;
+    });
+
+  return tracksPromise;
+}
+
 function ensureAudio() {
-  if (!volumeControl) return null;
+  if (!volumeControl || !tracks.length) return null;
   if (audioElement) return audioElement;
 
   audioElement = new Audio(assetUrl(tracks[trackIndex].src));
@@ -220,18 +260,27 @@ function ensureAudio() {
 }
 
 function loadTrack() {
+  if (!tracks.length) {
+    syncTrackDisplay();
+    return;
+  }
   const audio = ensureAudio();
   if (!audio) return;
 
   audio.src = assetUrl(tracks[trackIndex].src);
   audio.load();
-  if (trackName) trackName.textContent = tracks[trackIndex].name;
+  syncTrackDisplay();
 }
 
-function startPlayer() {
-  if (!toggleButton || !playerStatus) return;
+async function startPlayer() {
+  if (!toggleButton || !playerStatus || isPlaying) return;
+  if (!tracks.length) await loadTracksData();
+  if (!tracks.length || isPlaying) {
+    syncTrackDisplay();
+    return;
+  }
   const audio = ensureAudio();
-  if (!audio || isPlaying) return;
+  if (!audio) return;
 
   isPlaying = true;
   toggleButton.textContent = "▮▮";
@@ -256,8 +305,13 @@ function stopPlayer() {
   if (audioElement) audioElement.pause();
 }
 
-function changeTrack(direction, shouldAutoplay = false) {
+async function changeTrack(direction, shouldAutoplay = false) {
   if (!trackName || !playerStatus) return;
+  if (!tracks.length) await loadTracksData();
+  if (!tracks.length) {
+    syncTrackDisplay();
+    return;
+  }
   const wasPlaying = isPlaying || shouldAutoplay;
   if (audioElement) audioElement.pause();
   isPlaying = false;
@@ -281,7 +335,11 @@ function bindPlayerControls() {
   const prevButton = player.querySelector("[data-action='prev']");
   const nextButton = player.querySelector("[data-action='next']");
 
-  if (trackName) trackName.textContent = tracks[trackIndex].name;
+  if (tracks.length) {
+    syncTrackDisplay();
+  } else {
+    loadTracksData();
+  }
 
   if (toggleButton) {
     toggleButton.addEventListener("click", () => {
