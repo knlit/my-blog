@@ -1,17 +1,17 @@
 ---
-title: "一次把旧项目整理清楚的重构清单"
-slug: "refactor-checklist"
+title: 测试编辑文章
+slug: refactor-checklist
 date: 2026-06-01
-category: "作品集"
-eyebrow: "PORTFOLIO NOTE"
-excerpt: "从目录结构、边界命名、测试补位到发布流程，记录一次让老项目重新变得可维护的过程。"
+category: 作品集
+eyebrow: PORTFOLIO NOTE
+excerpt: 从pagescms免费构建文章，发布文章测试
+cover: assets/uploads/m1a2-sep-v3-1.jpg
 tags:
-  - "重构"
-  - "测试"
-  - "项目维护"
+  - 重构
+  - 测试
+  - 项目维护
 draft: false
 ---
-
 这是一篇文章页示例。之后你可以把这里替换成真实正文，首页卡片会直接跳到这个独立页面。
 
 ## 先把边界画出来
