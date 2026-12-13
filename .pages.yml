@@ -170,3 +170,37 @@ content:
             options:
               media: audio
               categories: [audio]
+
+  - name: arcade
+    label: 像素游戏厅设置
+    type: file
+    path: content/arcade.json
+    fields:
+      - name: shopName
+        label: 游戏厅招牌名称
+        type: string
+        required: true
+        default: "煎蛋侠像素游戏厅"
+      - name: bossName
+        label: 老板显示名称
+        type: string
+        required: true
+        default: "煎蛋侠w"
+      - name: welcome
+        label: 老板欢迎语
+        type: text
+      - name: maxNpcs
+        label: 店内同时最多客人数（建议 3~6）
+        type: number
+        default: 5
+        options:
+          min: 1
+          max: 8
+      - name: bossQuotes
+        label: 老板随机日常语录
+        type: string
+        list: true
+      - name: npcLines
+        label: 店内客人随机气泡台词
+        type: string
+        list: true

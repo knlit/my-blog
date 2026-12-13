@@ -13,6 +13,7 @@ const ROOT = resolve(process.cwd());
 const CONTENT_POSTS_DIR = join(ROOT, "content", "posts");
 const CONTENT_PORTFOLIO_DIR = join(ROOT, "content", "portfolio");
 const CONTENT_PLAYLISTS_DIR = join(ROOT, "content", "playlists");
+const CONTENT_ARCADE_FILE = join(ROOT, "content", "arcade.json");
 const POSTS_OUT_DIR = join(ROOT, "posts");
 const PORTFOLIO_OUT_DIR = join(ROOT, "portfolio");
 const TOPICS_OUT_DIR = join(ROOT, "topics");
@@ -50,6 +51,35 @@ const PREFERRED_PORTFOLIO_TAGS = ["建模", "服装", "审美", "设计"];
 function shortHash(filePath) {
   const buf = readFileSync(filePath);
   return createHash("sha256").update(buf).digest("hex").slice(0, 8);
+}
+
+function hashFilesAndDir(paths) {
+  const hash = createHash("sha256");
+  const walk = (target) => {
+    if (!existsSync(target)) return;
+    const entries = readdirSync(target, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+    for (const entry of entries) {
+      const full = join(target, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile()) {
+        hash.update(entry.name);
+        hash.update(readFileSync(full));
+      }
+    }
+  };
+  for (const p of paths) {
+    if (!existsSync(p)) continue;
+    if (extname(p)) {
+      hash.update(basename(p));
+      hash.update(readFileSync(p));
+    } else {
+      walk(p);
+    }
+  }
+  return hash.digest("hex").slice(0, 8);
 }
 
 function escapeHtml(text = "") {
@@ -708,6 +738,38 @@ function readPlaylists(dir) {
   };
 }
 
+function readArcadeConfig() {
+  const defaults = {
+    shopName: "煎蛋侠像素游戏厅",
+    bossName: "煎蛋侠w",
+    welcome: "欢迎光临！这四台老机子刚擦过屏幕，随便投币玩，全场免费！",
+    maxNpcs: 5,
+    bossQuotes: ["挑台喜欢的机子坐下打两局吧，最高分会自动存在你本地。"],
+    npcLines: ["哇，原来博客下面还藏着一家像素游戏厅！"],
+  };
+
+  if (!existsSync(CONTENT_ARCADE_FILE)) return defaults;
+  try {
+    const parsed = JSON.parse(readFileSync(CONTENT_ARCADE_FILE, "utf-8").replace(/^\uFEFF/, ""));
+    const cleanList = (val, fallback) =>
+      Array.isArray(val) && val.map((s) => String(s || "").trim()).filter(Boolean).length
+        ? val.map((s) => String(s || "").trim()).filter(Boolean)
+        : fallback;
+    const rawMax = Number(parsed?.maxNpcs);
+    return {
+      shopName: String(parsed?.shopName || defaults.shopName).trim() || defaults.shopName,
+      bossName: String(parsed?.bossName || defaults.bossName).trim() || defaults.bossName,
+      welcome: String(parsed?.welcome || defaults.welcome).trim() || defaults.welcome,
+      maxNpcs: Number.isFinite(rawMax) ? Math.max(1, Math.min(8, Math.round(rawMax))) : defaults.maxNpcs,
+      bossQuotes: cleanList(parsed?.bossQuotes, defaults.bossQuotes),
+      npcLines: cleanList(parsed?.npcLines, defaults.npcLines),
+    };
+  } catch (error) {
+    console.warn(`[build] Failed to parse content/arcade.json: ${error.message}`);
+    return defaults;
+  }
+}
+
 function updateStaticShellFile(filePath, versions, extraTransform) {
   if (!existsSync(filePath)) return;
   let content = readFileSync(filePath, "utf-8");
@@ -723,7 +785,7 @@ function updateStaticShellFile(filePath, versions, extraTransform) {
 function build() {
   const versions = {
     css: shortHash(join(ROOT, "styles.css")),
-    js: shortHash(join(ROOT, "script.js")),
+    js: hashFilesAndDir([join(ROOT, "script.js"), join(ROOT, "arcade")]),
   };
 
   const rawPosts = readCollection(CONTENT_POSTS_DIR);
@@ -834,6 +896,14 @@ function build() {
       null,
       2
     )}\n`,
+    "utf-8"
+  );
+
+  // 5.5 同步像素游戏厅后台配置到 data/arcade.json
+  const arcadeConfig = readArcadeConfig();
+  writeFileSync(
+    join(DATA_OUT_DIR, "arcade.json"),
+    `${JSON.stringify(arcadeConfig, null, 2)}\n`,
     "utf-8"
   );
 
